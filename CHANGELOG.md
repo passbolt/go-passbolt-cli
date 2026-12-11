@@ -6,6 +6,7 @@ Releases before this file was introduced are documented in the [GitHub releases]
 
 ## [Unreleased]
 ### Security
+- PB-57244: Bump Go version to 1.27.5 (security fixes in encoding/json, encoding/json/v2, mime, mime/multipart and net/http)
 - PB-56379: Bump Go version to 1.27.4 (security fixes in cgo, the go command, the compiler, the linker and net/http)
 
 ## [0.5.3] - 2026-11-05
