@@ -8,12 +8,12 @@ jsonget users.json [username=ada@passbolt.com].id ADA_ID
 jsonget users.json [username=adele@passbolt.com].id ADELE_ID
 
 # g1: ada manages, adele is a member. g2: adele manages.
-pba create group --name test-group-filter-1 --manager $ADA_ID --user $ADELE_ID --json
+retry pba create group --name test-group-filter-1 --manager $ADA_ID --user $ADELE_ID --json
 cp stdout g1.json
 jsonget g1.json id G1
 defer pba delete group --id $G1
 
-pba create group --name test-group-filter-2 --manager $ADELE_ID --json
+retry pba create group --name test-group-filter-2 --manager $ADELE_ID --json
 cp stdout g2.json
 jsonget g2.json id G2
 defer pba delete group --id $G2
