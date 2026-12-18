@@ -5,7 +5,7 @@ go 1.27.5
 require (
 	cel.dev/cel-go v0.33.4
 	github.com/ProtonMail/gopenpgp/v3 v3.5.2
-	github.com/passbolt/go-passbolt v0.8.4
+	github.com/passbolt/go-passbolt v0.8.5
 	github.com/pterm/pterm v0.12.85
 	github.com/rogpeppe/go-internal v1.16.0
 	github.com/spf13/cobra v1.10.2
