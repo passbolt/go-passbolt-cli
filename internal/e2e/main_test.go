@@ -6,6 +6,7 @@ package e2e
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -45,6 +46,17 @@ func cliParams(t testing.TB) testscript.Params {
 		t.Fatalf("start passbolt: %v", err)
 	}
 	t.Cleanup(func() { _ = pb.Close(context.Background()) })
+	// Cleanups run last in, first out, so this reads the log before Close.
+	t.Cleanup(func() {
+		if !t.Failed() {
+			return
+		}
+		entries, err := pb.ErrorLog(context.Background())
+		if err != nil {
+			t.Logf("passbolt error log: %v", err)
+		}
+		t.Logf("Passbolt server error log:\n%s", entries)
+	})
 
 	// Passwords equal emails. adele is a third user to share with.
 	admin, err := pb.CreateUser(ctx, "admin@passbolt.com", "Admin", "Tester", "admin", "admin@passbolt.com")
@@ -64,8 +76,19 @@ func cliParams(t testing.TB) testscript.Params {
 
 	// Scripts gate on these markers with [env:...].
 	t.Setenv("HAS_ADMIN", "1")
-	for _, slug := range advertisedResourceTypes(ctx, t, pb, admin) {
+	client, err := api.NewClient(nil, "go-passbolt-cli-tests", pb.BaseURL, admin.PrivateKey, admin.Password)
+	if err != nil {
+		t.Fatalf("new admin client: %v", err)
+	}
+	if err := client.Login(ctx); err != nil {
+		t.Fatalf("admin login: %v", err)
+	}
+	defer func() { _ = client.Logout(ctx) }()
+	for _, slug := range advertisedResourceTypes(ctx, t, client) {
 		t.Setenv(resourceTypeEnv(slug), "1")
+	}
+	if rejectsInvisibleCharacters(ctx, t, client) {
+		t.Setenv("SERVER_REJECTS_INVISIBLE_CHARS", "1")
 	}
 
 	return testscript.Params{
@@ -94,17 +117,8 @@ func cliParams(t testing.TB) testscript.Params {
 }
 
 // advertisedResourceTypes returns the resource type slugs the live server offers.
-func advertisedResourceTypes(ctx context.Context, t testing.TB, pb *server.Passbolt, admin server.Credentials) []string {
+func advertisedResourceTypes(ctx context.Context, t testing.TB, client *api.Client) []string {
 	t.Helper()
-
-	client, err := api.NewClient(nil, "go-passbolt-cli-tests", pb.BaseURL, admin.PrivateKey, admin.Password)
-	if err != nil {
-		t.Fatalf("new client for resource types: %v", err)
-	}
-	if err := client.Login(ctx); err != nil {
-		t.Fatalf("login for resource types: %v", err)
-	}
-	defer func() { _ = client.Logout(ctx) }()
 
 	types, err := client.GetResourceTypes(ctx, nil)
 	if err != nil {
@@ -116,6 +130,25 @@ func advertisedResourceTypes(ctx context.Context, t testing.TB, pb *server.Passb
 		slugs = append(slugs, rType.Slug)
 	}
 	return slugs
+}
+
+// rejectsInvisibleCharacters reports whether the server refuses control
+// characters in plaintext names, as Passbolt 5.15 started to. It probes with a
+// folder, which has the same rule as V4 resources and groups.
+func rejectsInvisibleCharacters(ctx context.Context, t testing.TB, client *api.Client) bool {
+	t.Helper()
+
+	folder, err := client.CreateFolder(ctx, api.Folder{Name: "test-probe-\x1b[0m"})
+	if apiErr, ok := errors.AsType[*api.APIError](err); ok && apiErr.StatusCode == 400 {
+		return true
+	}
+	if err != nil {
+		t.Fatalf("probing invisible characters: %v", err)
+	}
+	if err := client.DeleteFolder(ctx, folder.ID); err != nil {
+		t.Fatalf("deleting probe folder: %v", err)
+	}
+	return false
 }
 
 // resourceTypeEnv maps v5-pin-code to HAS_TYPE_V5_PIN_CODE.

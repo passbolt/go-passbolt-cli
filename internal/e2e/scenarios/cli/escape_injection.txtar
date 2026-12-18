@@ -1,5 +1,6 @@
 # Control bytes in server data are printed as U+FFFD, with one warning on stderr.
 # The payload is an OSC 52 clipboard write plus a CSI erase-line.
+# Names the server stores in plaintext are in escape_injection_plaintext.txtar.
 
 payload ESC_NAME "test-esc-name\x1b]52;c;cGFzc2JvbHQtcG9j\x07\x1b[2Kmarker"
 
@@ -38,18 +39,6 @@ pb get resource --id $V5ID
 ! stdout '\x1b'
 stdout 'Name: test-esc-name\x{fffd}\]52;c;cGFzc2JvbHQtcG9j\x{fffd}\x{fffd}\[2Kmarker'
 
-# -- 3. V4 resource name -------------------------------------------------------
-# Stored in plaintext on the server.
-
-pb create resource --type password-and-description --name $ESC_NAME --username u --uri https://esc.example.com --password p --description d --json
-cp stdout create-v4.json
-jsonget create-v4.json id V4ID
-defer pb delete resource --id $V4ID
-
-pb get resource --id $V4ID
-! stdout '\x1b'
-stdout 'Name: test-esc-name\x{fffd}\]52;c;cGFzc2JvbHQtcG9j\x{fffd}\x{fffd}\[2Kmarker'
-
 # One warning for the whole table, not one per row.
 pb list resource --column id --column name
 ! stdout '\x1b'
@@ -68,7 +57,7 @@ pb export keepass --file $WORK/esc.kdbx --password test-kdbx-pass
 ! stdout '\x07'
 exists $WORK/esc.kdbx
 
-# -- 4. Newline line-injection -------------------------------------------------
+# -- 3. Newline line-injection -------------------------------------------------
 # Newlines are replaced too, except in descriptions.
 
 payload NL_NAME '"test-esc-nl\nPermissions: owner"'
@@ -84,35 +73,3 @@ stdout 'Name: test-esc-nl\x{fffd}Permissions: owner'
 
 pb list resource --column id --column name
 ! stdout '^\s*\|\s*Permissions: owner'
-
-# -- 5. Group name -------------------------------------------------------------
-# Admin-only, as in group/roundtrip.
-
-[!env:HAS_ADMIN] skip 'admin config not available; group create requires admin'
-
-pba list user --json
-cp stdout users.json
-jsonget users.json [username=ada@passbolt.com].id ADA_ID
-
-pba create group --name $ESC_NAME --manager $ADA_ID --json
-cp stdout create-grp.json
-jsonget create-grp.json id GID
-defer pba delete group --id $GID
-
-pba get group --id $GID --column userid
-! stdout '\x1b'
-! stdout '\x07'
-stdout 'Name: test-esc-name\x{fffd}\]52;c;cGFzc2JvbHQtcG9j\x{fffd}\x{fffd}\[2Kmarker'
-
-pba get group --id $GID --json
-! stdout '\x1b'
-stdout 'u001b'
-
-pba list group --column id --column name
-! stdout '\x1b'
-
-# -- 6. Server-supplied error text ---------------------------------------------
-# The duplicate-name error echoes the name on stderr.
-
-! pba create group --name $ESC_NAME --manager $ADA_ID --json
-! stderr '\x1b'

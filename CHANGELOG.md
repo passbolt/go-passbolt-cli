@@ -5,9 +5,21 @@ This project adheres to [Semantic Versioning](http://semver.org/).
 Releases before this file was introduced are documented in the [GitHub releases](https://github.com/passbolt/go-passbolt-cli/releases).
 
 ## [Unreleased]
-### Security
-- PB-57244: Bump Go version to 1.27.5 (security fixes in encoding/json, encoding/json/v2, mime, mime/multipart and net/http)
-- PB-56379: Bump Go version to 1.27.4 (security fixes in cgo, the go command, the compiler, the linker and net/http)
+
+## [0.5.4] - 2026-12-16
+### Fixed
+- PB-57250: Fix V5 Resources using the default icon failing validation in `get resource`, `update resource` and `list resource`
+- PB-56508: Fix `get folder --json` always reporting `personal: false` and omitting the folder ID and timestamps
+
+### Maintenance
+- PB-57346: Bump the Go SDK to v0.8.5
+- PB-56379: Bump Go version to 1.27.4
+- PB-57244: Bump Go version to 1.27.5
+- PB-57346: Update Go dependencies
+- Renovate: Update go dependencies
+- Renovate: Update dependency golangci/golangci-lint to v2.15
+- Renovate: Update actions/setup-go action to v7.1.0
+- PB-56536: Update CONTRIBUTING.md and the issue template
 
 ## [0.5.3] - 2026-11-05
 ### Added

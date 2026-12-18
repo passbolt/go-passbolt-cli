@@ -49,7 +49,7 @@ pba list user --json
 cp stdout users.json
 jsonget users.json [username=ada@passbolt.com].id ADA_ID
 
-pba create group --name test-lifecycle-group --manager $ADA_ID --json
+retry pba create group --name test-lifecycle-group --manager $ADA_ID --json
 cp stdout group.json
 jsonget group.json id GID
 defer pba delete group --id $GID

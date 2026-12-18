@@ -7,7 +7,7 @@ pba list user --json
 cp stdout users.json
 jsonget users.json [username=ada@passbolt.com].id ADA_ID
 
-pba create group --name test-group-rt --manager $ADA_ID --json
+retry pba create group --name test-group-rt --manager $ADA_ID --json
 cp stdout create.json
 jsonget create.json id ID
 jsonexists create.json id
