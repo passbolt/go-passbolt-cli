@@ -1,0 +1,58 @@
+# Control bytes in names the server stores in plaintext: V4 resources and groups.
+# The payload is an OSC 52 clipboard write plus a CSI erase-line, as in escape_injection.txtar.
+
+payload ESC_NAME "test-esc-name\x1b]52;c;cGFzc2JvbHQtcG9j\x07\x1b[2Kmarker"
+
+# Passbolt 5.15 refuses them, so there is nothing to print but the error.
+[env:SERVER_REJECTS_INVISIBLE_CHARS] ! pb create resource --type password-and-description --name $ESC_NAME --username u --uri https://esc.example.com --password p --description d --json
+[env:SERVER_REJECTS_INVISIBLE_CHARS] stderr 'Could not validate resource data'
+[env:SERVER_REJECTS_INVISIBLE_CHARS] ! stderr '\x1b'
+[env:SERVER_REJECTS_INVISIBLE_CHARS] skip 'server rejects invisible characters in plaintext names (5.15+)'
+
+# -- 1. V4 resource name -------------------------------------------------------
+
+pb create resource --type password-and-description --name $ESC_NAME --username u --uri https://esc.example.com --password p --description d --json
+cp stdout create-v4.json
+jsonget create-v4.json id V4ID
+defer pb delete resource --id $V4ID
+
+pb get resource --id $V4ID
+! stdout '\x1b'
+stdout 'Name: test-esc-name\x{fffd}\]52;c;cGFzc2JvbHQtcG9j\x{fffd}\x{fffd}\[2Kmarker'
+
+pb list resource --column id --column name
+! stdout '\x1b'
+stdout '\x{fffd}'
+stderr -count=1 'Warning: replaced'
+
+# -- 2. Group name -------------------------------------------------------------
+# Admin-only, as in group/roundtrip.
+
+[!env:HAS_ADMIN] skip 'admin config not available; group create requires admin'
+
+pba list user --json
+cp stdout users.json
+jsonget users.json [username=ada@passbolt.com].id ADA_ID
+
+retry pba create group --name $ESC_NAME --manager $ADA_ID --json
+cp stdout create-grp.json
+jsonget create-grp.json id GID
+defer pba delete group --id $GID
+
+pba get group --id $GID --column userid
+! stdout '\x1b'
+! stdout '\x07'
+stdout 'Name: test-esc-name\x{fffd}\]52;c;cGFzc2JvbHQtcG9j\x{fffd}\x{fffd}\[2Kmarker'
+
+pba get group --id $GID --json
+! stdout '\x1b'
+stdout 'u001b'
+
+pba list group --column id --column name
+! stdout '\x1b'
+
+# -- 3. Server-supplied error text ---------------------------------------------
+# The duplicate-name error echoes the name on stderr.
+
+! pba create group --name $ESC_NAME --manager $ADA_ID --json
+! stderr '\x1b'

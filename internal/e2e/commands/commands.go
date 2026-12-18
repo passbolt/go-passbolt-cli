@@ -5,6 +5,8 @@ import (
 	"os"
 	"runtime"
 	"strconv"
+	"strings"
+	"time"
 	"uuid"
 
 	"github.com/rogpeppe/go-internal/testscript"
@@ -20,6 +22,35 @@ func All() map[string]func(ts *testscript.TestScript, neg bool, args []string) {
 		"payload":    cmdPayload,
 		"defer":      cmdDefer,
 		"perm":       cmdPerm,
+		"retry":      cmdRetry,
+	}
+}
+
+// retryAttempts is how many times retry runs a command that keeps failing with a 500.
+const retryAttempts = 3
+
+// retry <cmd> [args...] runs <cmd>, retrying up to retryAttempts times when it
+// fails with an API 500. Passbolt can deadlock two concurrent group creates in
+// MariaDB and answers 500 without retrying; the transaction is rolled back, so
+// it is safe to run again. Any other failure fails at once.
+func cmdRetry(ts *testscript.TestScript, neg bool, args []string) {
+	if neg {
+		ts.Fatalf("retry does not support negation; use the plain command to expect a failure")
+	}
+	if len(args) < 1 {
+		ts.Fatalf("usage: retry <cmd> [args...]")
+	}
+	name, rest := args[0], args[1:]
+	for attempt := range retryAttempts {
+		err := ts.Exec(name, rest...)
+		if err == nil {
+			return
+		}
+		if !strings.Contains(ts.ReadFile("stderr"), "(code 500)") || attempt == retryAttempts-1 {
+			ts.Fatalf("%s: %v", name, err)
+		}
+		ts.Logf("retry: %s failed with a 500, attempt %d/%d", name, attempt+1, retryAttempts)
+		time.Sleep(time.Duration(attempt+1) * 250 * time.Millisecond)
 	}
 }
 

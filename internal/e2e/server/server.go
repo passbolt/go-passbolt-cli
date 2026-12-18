@@ -4,6 +4,7 @@
 package server
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -64,6 +65,55 @@ func (p *Passbolt) Close(ctx context.Context) error {
 	}
 	p.teardown = nil
 	return errors.Join(errs...)
+}
+
+var (
+	// errorLogEntry matches the first line of an error-level entry from
+	// CakePHP, nginx or PHP-FPM, which all log to the container's output.
+	errorLogEntry = regexp.MustCompile(`^(\d{4}-\d\d-\d\d [\d:]+ (error|critical|alert|emergency):|\d{4}/\d\d/\d\d [\d:]+ \[(error|crit|alert|emerg)\]|\[[^]]+\] (WARNING|ERROR|ALERT):)`)
+	// errorLogDetail matches the lines CakePHP writes under an error: the
+	// request, the client and the stack trace.
+	errorLogDetail = regexp.MustCompile(`^((Request URL|Referer URL|Client IP|Stack Trace|Caused by|Exception Attributes):|- |#\d+ )`)
+	// failedRequest matches an nginx access line with a 5xx status.
+	failedRequest = regexp.MustCompile(`^\S+ - \S+ \[[^]]+\] "[^"]*" 5\d\d `)
+)
+
+// ErrorLog returns the errors Passbolt logged and the requests it answered
+// with a 5xx, for the output of a failing test. The full log is too long to
+// print: it has every migration and request.
+func (p *Passbolt) ErrorLog(ctx context.Context) (string, error) {
+	if p.container == nil {
+		return "", errors.New("passbolt is not running")
+	}
+	rc, err := p.container.Logs(ctx)
+	if err != nil {
+		return "", fmt.Errorf("read passbolt logs: %w", err)
+	}
+	defer func() { _ = rc.Close() }()
+
+	var b strings.Builder
+	inEntry := false // the previous line was kept as part of an error
+	sc := bufio.NewScanner(rc)
+	sc.Buffer(nil, 1<<20) // stack traces make long lines
+	for sc.Scan() {
+		line := sc.Text()
+		switch {
+		case errorLogEntry.MatchString(line):
+			inEntry = true
+		case inEntry && errorLogDetail.MatchString(line):
+		case failedRequest.MatchString(line):
+			inEntry = false
+		default:
+			inEntry = false
+			continue
+		}
+		b.WriteString(line)
+		b.WriteByte('\n')
+	}
+	if err := sc.Err(); err != nil {
+		return b.String(), fmt.Errorf("read passbolt logs: %w", err)
+	}
+	return b.String(), nil
 }
 
 // Start runs MariaDB and Passbolt in Docker. The caller must Close it.
